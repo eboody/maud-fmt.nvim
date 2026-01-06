@@ -11,26 +11,61 @@ local function format_lines(lines)
 	return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 end
 
-local input = {
-	"html! {",
-	'  a href=(format!("/members/{id}", id)) class="btn" { "link" }',
-	'  a href=(format!(r#"/members/{id}"#, id)) class="btn" { "raw" }',
-	"}",
-}
-
-local expected = {
-	"html! {",
-	'  a href=(format!("/members/{id}", id)) class="btn" {',
-	'    "link"',
-	"  }",
-	'  a href=(format!(r#"/members/{id}"#, id)) class="btn" {',
-	'    "raw"',
-	"  }",
-	"}",
-}
-
-local output = format_lines(input)
-
-if table.concat(output, "\n") ~= table.concat(expected, "\n") then
-	error("format! string braces were altered by the formatter")
+local function assert_format(name, input, expected)
+	local output = format_lines(input)
+	if table.concat(output, "\n") ~= table.concat(expected, "\n") then
+		error(name .. " failed: format! string braces were altered by the formatter")
+	end
 end
+
+assert_format(
+	"single_line_format",
+	{
+		"html! {",
+		'  a href=(format!("/members/{id}", id)) class="btn" { "link" }',
+		'  a href=(format!(r#"/members/{id}"#, id)) class="btn" { "raw" }',
+		"}",
+	},
+	{
+		"html! {",
+		'  a href=(format!("/members/{id}", id)) class="btn" {',
+		'    "link"',
+		"  }",
+		'  a href=(format!(r#"/members/{id}"#, id)) class="btn" {',
+		'    "raw"',
+		"  }",
+		"}",
+	}
+)
+
+assert_format(
+	"multiline_format",
+	{
+		"html! {",
+		"  a href=(format!(",
+		'    "/members/{id}",',
+		"    id",
+		"  )) class=\"btn\" { \"link\" }",
+		"  a href=(format!(",
+		'    r#"/members/{id}"#,',
+		"    id",
+		"  )) class=\"btn\" { \"raw\" }",
+		"}",
+	},
+	{
+		"html! {",
+		"  a href=(format!(",
+		'    "/members/{id}",',
+		"    id",
+		"  )) class=\"btn\" {",
+		'    "link"',
+		"  }",
+		"  a href=(format!(",
+		'    r#"/members/{id}"#,',
+		"    id",
+		"  )) class=\"btn\" {",
+		'    "raw"',
+		"  }",
+		"}",
+	}
+)

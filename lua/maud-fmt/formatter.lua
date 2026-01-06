@@ -85,6 +85,96 @@ local function protect_format_strings(text, placeholder_open, placeholder_close)
 	return table.concat(out)
 end
 
+local function scan_format_state(line, state)
+	local line_len = #line
+
+	local function scan_from(start_idx)
+		local i = start_idx
+		while i <= line_len do
+			local ch = line:sub(i, i)
+			if state.in_string then
+				if state.escaped then
+					state.escaped = false
+					i = i + 1
+				elseif ch == "\\" then
+					state.escaped = true
+					i = i + 1
+				elseif ch == '"' then
+					state.in_string = false
+					i = i + 1
+				else
+					i = i + 1
+				end
+			elseif state.in_raw then
+				local delim = state.raw_delim
+				if delim and line:sub(i, i + #delim - 1) == delim then
+					state.in_raw = false
+					state.raw_delim = nil
+					i = i + #delim
+				else
+					i = i + 1
+				end
+			else
+				if ch == '"' then
+					state.in_string = true
+					i = i + 1
+				elseif ch == "r" then
+					local hash_pos = i + 1
+					local hash_count = 0
+					while hash_pos <= line_len and line:sub(hash_pos, hash_pos) == "#" do
+						hash_count = hash_count + 1
+						hash_pos = hash_pos + 1
+					end
+					if hash_pos <= line_len and line:sub(hash_pos, hash_pos) == '"' then
+						state.in_raw = true
+						state.raw_delim = '"' .. string.rep("#", hash_count)
+						i = hash_pos + 1
+					else
+						i = i + 1
+					end
+				elseif ch == "(" then
+					state.paren_depth = state.paren_depth + 1
+					i = i + 1
+				elseif ch == ")" then
+					state.paren_depth = state.paren_depth - 1
+					i = i + 1
+					if state.paren_depth <= 0 then
+						state.in_format = false
+						state.paren_depth = 0
+						state.in_string = false
+						state.escaped = false
+						state.in_raw = false
+						state.raw_delim = nil
+						return
+					end
+				else
+					i = i + 1
+				end
+			end
+		end
+	end
+
+	if state.in_format then
+		scan_from(1)
+	else
+		local start = line:find("format!%s*%(")
+		if start then
+			local paren_start = line:find("%(", start)
+			if paren_start then
+				state.in_format = true
+				state.paren_depth = 0
+				state.in_string = false
+				state.escaped = false
+				state.in_raw = false
+				state.raw_delim = nil
+				scan_from(paren_start)
+			end
+		end
+	end
+
+	return state
+end
+
 -- Format the current buffer's Maud HTML templates
 
 local function format_block(bufnr, content, start_line, end_line)
@@ -143,9 +233,32 @@ local function format_block(bufnr, content, start_line, end_line)
 	local indent_level = 1
 	local in_match = false
 	local in_arm = false
+	local format_state = {
+		in_format = false,
+		paren_depth = 0,
+		in_string = false,
+		escaped = false,
+		in_raw = false,
+		raw_delim = nil,
+	}
 
 	for i = 2, #lines - 1 do
 		local line = lines[i]
+		local was_in_format = format_state.in_format
+		format_state = scan_format_state(line, {
+			in_format = format_state.in_format,
+			paren_depth = format_state.paren_depth,
+			in_string = format_state.in_string,
+			escaped = format_state.escaped,
+			in_raw = format_state.in_raw,
+			raw_delim = format_state.raw_delim,
+		})
+		local is_arg_line = was_in_format and format_state.in_format
+
+		if is_arg_line then
+			table.insert(result, line)
+			goto continue
+		end
 		local trimmed = line:gsub("^%s*", ""):gsub("%s*$", "")
 
 		-- Skip empty lines
