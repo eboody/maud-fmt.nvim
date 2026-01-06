@@ -2,11 +2,6 @@
 
 A Neovim plugin for formatting [Maud](https://maud.lambda.xyz/) HTML templates in Rust.
 
-## Fork Notice
-
-This repository is a fork of [eboody/maud-fmt.nvim](https://github.com/eboody/maud-fmt.nvim).
-It extends the original plugin with support for processing **multiple `html!` blocks** within a single file.
-
 ## Features
 
 - Automatically formats Maud HTML templates
@@ -140,7 +135,7 @@ The formatter:
 
 ## Additional Tips
 
-Checkout maud-extensions for easily working with js and css in maud templates: [maud-extensions](eboody/maud-extensions)
+Checkout maud-extensions for easily working with js and css in maud templates: [maud-extensions](https://github.com/eboody/maud-extensions)
 
 ## Tests
 
