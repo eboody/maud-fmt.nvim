@@ -137,6 +137,14 @@ The formatter:
 
 Checkout maud-extensions for easily working with js and css in maud templates: [maud-extensions](eboody/maud-extensions)
 
+## Tests
+
+Run the formatter regression tests with:
+
+```sh
+nvim --headless -u NONE -c "set shadafile=NONE" -c "lua dofile('tests/format_macros.lua')" -c "qa"
+```
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.

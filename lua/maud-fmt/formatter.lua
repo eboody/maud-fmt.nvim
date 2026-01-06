@@ -5,6 +5,86 @@ local config = {
 	indent_size = 2,
 }
 
+local function protect_format_strings(text, placeholder_open, placeholder_close)
+	local out = {}
+	local i = 1
+	local text_len = #text
+
+	while i <= text_len do
+		local s, e = text:find("format!%s*%(", i)
+		if not s then
+			table.insert(out, text:sub(i))
+			break
+		end
+
+		table.insert(out, text:sub(i, e))
+		i = e + 1
+
+		local j = i
+		while j <= text_len and text:sub(j, j):match("%s") do
+			j = j + 1
+		end
+
+		table.insert(out, text:sub(i, j - 1))
+		i = j
+
+		if i > text_len then
+			break
+		end
+
+		local ch = text:sub(i, i)
+		if ch == '"' then
+			local k = i + 1
+			local escaped = false
+			while k <= text_len do
+				local c = text:sub(k, k)
+				if escaped then
+					escaped = false
+				elseif c == "\\" then
+					escaped = true
+				elseif c == '"' then
+					break
+				end
+				k = k + 1
+			end
+
+			if k <= text_len then
+				local str = text:sub(i, k)
+				local protected = str:gsub("{", placeholder_open):gsub("}", placeholder_close)
+				table.insert(out, protected)
+				i = k + 1
+			else
+				table.insert(out, text:sub(i))
+				break
+			end
+		elseif ch == "r" then
+			local hash_pos = i + 1
+			local hash_count = 0
+			while hash_pos <= text_len and text:sub(hash_pos, hash_pos) == "#" do
+				hash_count = hash_count + 1
+				hash_pos = hash_pos + 1
+			end
+
+			if hash_pos <= text_len and text:sub(hash_pos, hash_pos) == '"' then
+				local closing = '"' .. string.rep("#", hash_count)
+				local close_pos = text:find(closing, hash_pos + 1, true)
+				if close_pos then
+					local end_pos = close_pos + #closing - 1
+					local str = text:sub(i, end_pos)
+					local protected = str:gsub("{", placeholder_open):gsub("}", placeholder_close)
+					table.insert(out, protected)
+					i = end_pos + 1
+				else
+					table.insert(out, text:sub(i))
+					break
+				end
+			end
+		end
+	end
+
+	return table.concat(out)
+end
+
 -- Format the current buffer's Maud HTML templates
 function M.format()
 	local bufnr = vim.api.nvim_get_current_buf()
@@ -55,7 +135,9 @@ function M.format()
 	local original_text = table.concat(html_block, "\n")
 
 	-- Fix the problem with link tags on one line
-	local processed_text = original_text
+	local placeholder_open = "<<<MAUD_FMT_OPEN>>>"
+	local placeholder_close = "<<<MAUD_FMT_CLOSE>>>"
+	local processed_text = protect_format_strings(original_text, placeholder_open, placeholder_close)
 		-- Add newlines after opening braces
 		:gsub("{([^}])", "{\n%1")
 		-- Add newlines before closing braces
@@ -67,6 +149,9 @@ function M.format()
 			"(%s*)link%s+([^{}]+)%s*{}",
 			"\n%1link %2{}"
 		)
+		-- Restore protected braces inside format! strings
+		:gsub(placeholder_open, "{")
+		:gsub(placeholder_close, "}")
 
 	-- Split into lines
 	local lines = {}
